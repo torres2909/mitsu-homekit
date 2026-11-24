@@ -1,0 +1,118 @@
+// MitsuHome — native Apple HomeKit controller for Mitsubishi Electric aircons.
+// Hardware: M5Stack NanoC6 (ESP32-C6) on the indoor unit's CN105 port.
+#include <HomeSpan.h>
+#include <Preferences.h>
+#include <esp_random.h>
+#include "Accessory.h"
+#include "CN105.h"
+#include "Config.h"
+#include "WebUI.h"
+
+mitsu::CN105 hp;
+
+static char codeBuf[9] = "";
+static char payloadBuf[24] = "";
+static char apSsid[24] = "";
+static char serial[16] = "";
+static char hostSuffix[8] = "";
+static bool paired = false;
+
+const char *setupCode() { return codeBuf; }
+const char *setupPayload() { return payloadBuf; }
+bool isPaired() { return paired; }
+
+static bool codeAllowed(const char *c) {
+  // HomeKit rejects trivial codes
+  static const char *banned[] = {"12345678", "87654321"};
+  for (auto b : banned)
+    if (!strcmp(c, b)) return false;
+  for (int i = 1; i < 8; i++)
+    if (c[i] != c[0]) return true;
+  return false;  // all digits identical
+}
+
+// Each device gets its own random setup code on first boot (kept in NVS),
+// instead of HomeSpan's shared default 466-37-726.
+static void ensureSetupCode() {
+  Preferences prefs;
+  prefs.begin("mitsuhome", false);
+  String code = prefs.getString("code", "");
+  if (code.length() != 8) {
+    do {
+      snprintf(codeBuf, sizeof(codeBuf), "%08lu", (unsigned long)(esp_random() % 100000000UL));
+    } while (!codeAllowed(codeBuf));
+    homeSpan.setPairingCode(codeBuf);
+    prefs.putString("code", codeBuf);
+    Serial.printf("Generated new HomeKit setup code %.3s-%.2s-%.3s\n", codeBuf, codeBuf + 3, codeBuf + 5);
+  } else {
+    strlcpy(codeBuf, code.c_str(), sizeof(codeBuf));
+  }
+  prefs.end();
+  HapQR qr;
+  strlcpy(payloadBuf, qr.get(atol(codeBuf), QR_SETUP_ID, HAP_CATEGORY), sizeof(payloadBuf));
+}
+
+static void onConnect(int count) {
+  Serial.printf("Network up (%d): http://%s.local  (%s)\n", count, WiFi.getHostname(),
+                WiFi.localIP().toString().c_str());
+  webui::begin();
+}
+
+static void onPair(boolean isPaired) { paired = isPaired; }
+static void onStatus(HS_STATUS st) {
+  if (st == HS_PAIRED) paired = true;
+  else if (st == HS_PAIRING_NEEDED) paired = false;
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(PIN_RGB_POWER, OUTPUT);
+  digitalWrite(PIN_RGB_POWER, HIGH);
+
+  uint64_t mac = ESP.getEfuseMac();
+  uint8_t m4 = (mac >> 32) & 0xFF, m5 = (mac >> 40) & 0xFF;
+  snprintf(apSsid, sizeof(apSsid), DEVICE_BRAND "-%02X%02X", m4, m5);
+  snprintf(hostSuffix, sizeof(hostSuffix), "-%02X%02X", m4, m5);
+  snprintf(serial, sizeof(serial), "%012llX", mac);
+
+  hp.onPacket = webui::logPacket;
+  hp.begin(Serial1, PIN_CN105_RX, PIN_CN105_TX);
+
+  homeSpan.setPortNum(HAP_PORT)
+      .setControlPin(PIN_BUTTON)
+      .setStatusPixel(PIN_RGB_LED, 240, 100, 20)
+      .setStatusAutoOff(60)
+      .setHostNameSuffix(hostSuffix)
+      .setApSSID(apSsid)
+      .setApPassword(AP_PASSWORD)
+      .enableAutoStartAP()
+      .setQRID(QR_SETUP_ID)
+      .setSketchVersion(FW_VERSION)
+      .setConnectionCallback(onConnect)
+      .setPairCallback(onPair)
+      .setStatusCallback(onStatus)
+      .setLogLevel(1);
+
+  homeSpan.begin(Category::AirConditioners, "Mitsubishi AC", DEVICE_BRAND);
+  ensureSetupCode();
+
+  new SpanAccessory();
+  new Service::AccessoryInformation();
+  new Characteristic::Identify();
+  new Characteristic::Manufacturer("DIY");
+  new Characteristic::Model("MitsuHome NanoC6 CN105");
+  new Characteristic::SerialNumber(serial);
+  new Characteristic::FirmwareRevision(FW_VERSION);
+
+  (new acc::AirConditioner())->setPrimary();
+  new acc::ModeSwitch("Dry Mode", mitsu::DRY);
+  new acc::ModeSwitch("Fan Only", mitsu::FAN);
+  new acc::AutoFanSwitch();
+}
+
+void loop() {
+  hp.loop();
+  homeSpan.poll();
+  webui::loop();
+}

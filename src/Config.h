@@ -1,7 +1,7 @@
 #pragma once
 
 #define FW_VERSION "1.0.0"
-#define DEVICE_BRAND "MitsuHome"
+#define DEVICE_BRAND "Simon"
 
 // ---- M5Stack NanoC6 pins ----
 // Grove port: Yellow = GPIO2, White = GPIO1, Red = 5V, Black = GND
@@ -13,6 +13,14 @@
 
 // ---- network ----
 #define HAP_PORT 1201       // HomeKit (HAP) port; port 80 is used by our web UI
-#define AP_PASSWORD "mitsuhome"  // password of the setup Wi-Fi "MitsuHome-XXXX"
-#define QR_SETUP_ID "MITS"       // 4-char setup ID embedded in the HomeKit QR code
+#define AP_PASSWORD "simonhome"  // password of the setup Wi-Fi "Simon-XXXX"
+#define QR_SETUP_ID "SIMN"       // 4-char setup ID embedded in the HomeKit QR code
 #define HAP_CATEGORY 21          // HomeKit category: Air Conditioner
+
+// HomeKit setup code.
+//   ""          -> every device generates its own random code on first boot (default)
+//   "20481937"  -> every device uses this same 8-digit code
+// Trivial codes (12345678, 87654321, 11111111, ...) are rejected by HomeKit.
+#ifndef FIXED_SETUP_CODE
+#define FIXED_SETUP_CODE ""
+#endif

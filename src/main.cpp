@@ -1,4 +1,4 @@
-// MitsuHome — native Apple HomeKit controller for Mitsubishi Electric aircons.
+// Simon — native Apple HomeKit controller for Mitsubishi Electric aircons.
 // Hardware: M5Stack NanoC6 (ESP32-C6) on the indoor unit's CN105 port.
 #include <HomeSpan.h>
 #include <Preferences.h>
@@ -31,21 +31,34 @@ static bool codeAllowed(const char *c) {
   return false;  // all digits identical
 }
 
-// Each device gets its own random setup code on first boot (kept in NVS),
-// instead of HomeSpan's shared default 466-37-726.
+// The setup code is either FIXED_SETUP_CODE (same on every device) or a random
+// per-device code generated on first boot. It is kept in NVS so the web UI can show it.
+static void applyCode(Preferences &prefs, const char *code) {
+  strlcpy(codeBuf, code, sizeof(codeBuf));
+  homeSpan.setPairingCode(codeBuf);
+  prefs.putString("code", codeBuf);
+  Serial.printf("HomeKit setup code set to %.3s-%.2s-%.3s\n", codeBuf, codeBuf + 3, codeBuf + 5);
+}
+
 static void ensureSetupCode() {
   Preferences prefs;
-  prefs.begin("mitsuhome", false);
-  String code = prefs.getString("code", "");
-  if (code.length() != 8) {
+  prefs.begin("simon", false);
+  String stored = prefs.getString("code", "");
+  const char *fixed = FIXED_SETUP_CODE;
+  bool fixedValid = strlen(fixed) == 8 && strspn(fixed, "0123456789") == 8 && codeAllowed(fixed);
+  if (strlen(fixed) && !fixedValid) Serial.println("FIXED_SETUP_CODE is invalid, using a random code");
+
+  if (fixedValid) {
+    if (stored != fixed) applyCode(prefs, fixed);
+    else strlcpy(codeBuf, fixed, sizeof(codeBuf));
+  } else if (stored.length() != 8) {
+    char rnd[9];
     do {
-      snprintf(codeBuf, sizeof(codeBuf), "%08lu", (unsigned long)(esp_random() % 100000000UL));
-    } while (!codeAllowed(codeBuf));
-    homeSpan.setPairingCode(codeBuf);
-    prefs.putString("code", codeBuf);
-    Serial.printf("Generated new HomeKit setup code %.3s-%.2s-%.3s\n", codeBuf, codeBuf + 3, codeBuf + 5);
+      snprintf(rnd, sizeof(rnd), "%08lu", (unsigned long)(esp_random() % 100000000UL));
+    } while (!codeAllowed(rnd));
+    applyCode(prefs, rnd);
   } else {
-    strlcpy(codeBuf, code.c_str(), sizeof(codeBuf));
+    strlcpy(codeBuf, stored.c_str(), sizeof(codeBuf));
   }
   prefs.end();
   HapQR qr;
@@ -101,7 +114,7 @@ void setup() {
   new Service::AccessoryInformation();
   new Characteristic::Identify();
   new Characteristic::Manufacturer("DIY");
-  new Characteristic::Model("MitsuHome NanoC6 CN105");
+  new Characteristic::Model("Simon NanoC6 CN105");
   new Characteristic::SerialNumber(serial);
   new Characteristic::FirmwareRevision(FW_VERSION);
 

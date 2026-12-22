@@ -1,7 +1,15 @@
-# Simon
+# Simon & Kenny's Home
 
-Native **Apple HomeKit** firmware for **Mitsubishi Electric** split aircons, running on an
-**M5Stack NanoC6** (ESP32-C6) plugged into the indoor unit's **CN105** port.
+Firmware for **Mitsubishi Electric** split aircons, running on an **M5Stack NanoC6** (ESP32-C6)
+plugged into the indoor unit's **CN105** port. It comes in two versions built from the same code:
+
+| Firmware | For | Pairing | Image |
+|---|---|---|---|
+| **Simon** | Apple Home | HomeKit, setup Wi-Fi + per-device code | `simon-factory.bin` |
+| **Kenny's Home** | Google Home (also Apple Home, Alexa, SmartThings) | Matter over Wi-Fi, set up via Bluetooth | `kennys-home-factory.bin` |
+
+Both share the CN105 driver and the local web page. The rest of this section describes **Simon**;
+see [Kenny's Home (Google Home)](#kennys-home-google-home) for the Matter version.
 
 No cloud, no Home Assistant, no bridge: the NanoC6 pairs directly with the Home app.
 
@@ -66,14 +74,17 @@ internal pull-up on RX, which fixes the common "no reply / NOT CONNECTED" proble
 Requires [PlatformIO](https://platformio.org/) (`pip install platformio`).
 
 ```bash
-pio run                     # build
-pio run -t upload           # flash over USB-C
-pio device monitor          # serial log / HomeSpan CLI
+pio run                              # build both firmwares
+pio run -e simon -t upload           # flash Simon over USB-C
+pio run -e kennys-home -t upload     # flash Kenny's Home over USB-C
+pio device monitor                   # serial log
 ```
 
 Each build also writes:
-- `web/simon-factory.bin`: the full image, flashed at offset `0x0`
-- `web/simon-ota.bin`: the app only, for updates over Wi-Fi
+- `web/simon-factory.bin` / `web/kennys-home-factory.bin`: the full image, flashed at offset `0x0`
+- `web/simon-ota.bin`: Simon's app only, for updates over Wi-Fi
+
+GitHub Actions builds both on every push (Actions tab → latest run → **firmware** artifact).
 
 **Browser installer:** host the `web/` folder on any HTTPS site (for example GitHub Pages), open it in
 Chrome, Edge or Brave, and click **Install**. It uses ESP Web Tools and Web Serial.
@@ -103,7 +114,7 @@ HomeSpan command menu: re-enter setup Wi-Fi, unpair, or factory reset.
 Apple requires an 8-digit setup code to pair any HomeKit accessory. There are two options:
 
 - **Random per device** (default). Each device makes its own code on first boot. The code is shown on its web page.
-- **The same code on every device.** Set it in `src/Config.h`:
+- **The same code on every device.** Set it in `src/homekit/Brand.h`:
 
   ```c
   #define FIXED_SETUP_CODE "20481937"
@@ -142,15 +153,61 @@ curl -F code=12345678 -F firmware=@web/simon-ota.bin http://simon-xxxx.local/upd
 curl -X POST http://simon-xxxx.local/api/system -d action=restart -d code=12345678
 ```
 
+## Kenny's Home (Google Home)
+
+The Matter version. Google Home adds it over Bluetooth and gives it your Wi-Fi details, so
+there's no setup Wi-Fi network to join.
+
+### What you need
+- A **Google Home hub that supports Matter**, e.g. Nest Hub (2nd gen) or Hub Max, Nest Mini, Nest Audio,
+  Nest Wifi Pro, Chromecast with Google TV or the Google TV Streamer
+- The **Google Home app**, Bluetooth on, phone on your **2.4 GHz** Wi-Fi
+- **One-time, free:** a Matter integration in the Google Home Developer Console. Google only lets
+  uncertified (DIY) Matter devices join after this:
+  1. Open <https://console.home.google.com> with the **same Google account** as your Google Home app.
+  2. Create a project, then **Add Matter integration**.
+  3. Product name `Kenny's Home`, Vendor ID **Test VID `0xFFF1`**, Product ID **`0x8000`**. Save.
+
+### Flash and add
+1. Flash `kennys-home-factory.bin` at `0x0` (same steps as Simon). The LED blinks blue: waiting to be added.
+2. Google Home app → **+** → **Device** → **New device** → pick your home → **Matter-enabled device**.
+3. Scan this QR code, or enter the code **3497-011-2332**:
+   <https://project-chip.github.io/connectedhomeip/qrcode.html?data=MT:Y.K9042C00KA0648G00>
+4. Accept the "uncertified device" notice, choose the room and your **2.4 GHz** Wi-Fi.
+5. Done: the LED turns off. The web page is at `http://kennyshome-xxxx.local`, or use the IP from your router.
+
+**Every Kenny's Home device uses the same Matter test code and QR**, so add them **one at a time**:
+keep only the device you're adding powered and unpaired.
+
+### What shows up in Google Home
+
+| Google Home | Aircon |
+|---|---|
+| **Thermostat**: Off / Heat / Cool / Heat·Cool, target temperature, room temperature | Power, mode, setpoint |
+| **Fan**: speed and Auto. Turning the fan off turns the unit off | Fan speed |
+| 3 switches (rename them in the app): **Dry Mode**, **Fan Only**, **Swing** | Dry, Fan, vane swing |
+
+In Heat·Cool (Auto) Google shows a range. The unit has one setpoint, so the range is shown as setpoint ±1.5 °C;
+moving either end moves the setpoint by the same amount.
+
+### Reset
+Hold the button for **10 seconds** (LED turns red), or use ⚙️ → **Factory reset** on the web page.
+The device forgets Google Home and Wi-Fi and starts blinking blue again.
+
+### Limits
+- **Updates over USB only.** The Matter firmware (~2.4 MB) is too big for two app slots in 4 MB flash.
+- It uses the Matter **test** certificates: fine for your own home, can't be sold or certified.
+
 ## Project layout
 
 ```
-src/CN105.*      CN105 protocol driver (non-blocking, debounced, optimistic updates)
-src/Accessory.h  HomeKit services <-> aircon state mapping (HomeSpan)
-src/WebUI.*      JSON API, OTA upload
-src/index_html.h The web page (HTML/CSS/JS)
-src/main.cpp     Setup: Wi-Fi AP, setup code, HomeKit accessory
-src/Config.h     Pins and constants
+src/common/CN105.*       CN105 protocol driver (non-blocking, debounced, optimistic updates)
+src/common/WebUI.*       JSON API, OTA upload (shared)
+src/common/index_html.h  The web page (HTML/CSS/JS, shared)
+src/common/Platform.h    What each firmware provides to the web page
+src/common/Config.h      Pins and version
+src/homekit/             Simon: HomeSpan accessory, setup Wi-Fi, setup code (Brand.h)
+src/matter/              Kenny's Home: Matter thermostat/fan/switches (Brand.h)
 web/             Browser installer (ESP Web Tools) + built binaries
 test/host/       PC unit tests for the CN105 driver with a simulated indoor unit
 ```
@@ -158,7 +215,7 @@ test/host/       PC unit tests for the CN105 driver with a simulated indoor unit
 Run the driver tests on a PC:
 
 ```bash
-g++ -std=c++17 -Itest/host -o cn105test test/host/test.cpp src/CN105.cpp && ./cn105test
+g++ -std=c++17 -Itest/host -o cn105test test/host/test.cpp src/common/CN105.cpp && ./cn105test
 ```
 
 ## Troubleshooting

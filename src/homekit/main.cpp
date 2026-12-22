@@ -5,21 +5,47 @@
 #include <esp_random.h>
 #include "Accessory.h"
 #include "CN105.h"
+#include "Brand.h"
 #include "Config.h"
+#include "Platform.h"
 #include "WebUI.h"
 
 mitsu::CN105 hp;
 
 static char codeBuf[9] = "";
+static char codeDisplay[12] = "";
 static char payloadBuf[24] = "";
 static char apSsid[24] = "";
 static char serial[16] = "";
 static char hostSuffix[8] = "";
 static bool paired = false;
 
-const char *setupCode() { return codeBuf; }
-const char *setupPayload() { return payloadBuf; }
-bool isPaired() { return paired; }
+// ---- Platform.h implementation for the shared web UI ----
+namespace platform {
+const char *brandName() { return DEVICE_BRAND; }
+const char *ecosystem() { return "Apple Home"; }
+const char *pairingHint() { return "Home app \u2192 + \u2192 Add Accessory, then scan this code."; }
+bool paired() { return ::paired; }
+const char *pairingCode() { return codeDisplay; }
+const char *pairingPayload() { return payloadBuf; }
+const char *adminCode() { return codeBuf; }
+NetInfo netInfo() {
+  NetInfo n;
+  n.hostname = WiFi.getHostname();
+  n.ip = WiFi.localIP().toString();
+  n.ssid = WiFi.SSID();
+  n.rssi = WiFi.RSSI();
+  return n;
+}
+bool systemAction(const String &a) {
+  if (a == "restart") ESP.restart();
+  else if (a == "unpair") homeSpan.processSerialCommand("U");        // remove HomeKit pairings
+  else if (a == "wifi-reset") homeSpan.processSerialCommand("X");    // forget Wi-Fi, restart into setup AP
+  else if (a == "factory-reset") homeSpan.processSerialCommand("F"); // erase HomeSpan data, restart
+  else return false;
+  return true;
+}
+}  // namespace platform
 
 static bool codeAllowed(const char *c) {
   // HomeKit rejects trivial codes
@@ -61,6 +87,7 @@ static void ensureSetupCode() {
     strlcpy(codeBuf, stored.c_str(), sizeof(codeBuf));
   }
   prefs.end();
+  snprintf(codeDisplay, sizeof(codeDisplay), "%.3s-%.2s-%.3s", codeBuf, codeBuf + 3, codeBuf + 5);
   HapQR qr;
   strlcpy(payloadBuf, qr.get(atol(codeBuf), QR_SETUP_ID, HAP_CATEGORY), sizeof(payloadBuf));
 }

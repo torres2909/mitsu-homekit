@@ -5,7 +5,7 @@ const char INDEX_HTML[] = R"HTML(<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<title>Simon</title>
+<title>Aircon</title>
 <style>
 :root{
   --bg:#f5f5f7;--surface:#fff;--fill:#ececf0;--fg:#1d1d1f;--mut:#86868b;--line:rgba(0,0,0,.08);
@@ -55,7 +55,7 @@ header{display:flex;align-items:center;justify-content:space-between;height:44px
 .pair{display:flex;gap:16px;align-items:center}
 #qr{background:#fff;padding:6px;border-radius:10px;line-height:0}
 #qr img,#qr canvas{width:104px;height:104px}
-.code{font-size:24px;font-weight:600;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+.code{font-size:20px;font-weight:600;letter-spacing:.04em;white-space:nowrap;font-variant-numeric:tabular-nums}
 .hint{font-size:13px;color:var(--mut);margin-top:4px}
 input{font:inherit;color:inherit;background:var(--fill);border:0;border-radius:10px;padding:10px 12px;width:100%}
 input[type=file]{padding:8px}
@@ -70,7 +70,7 @@ pre{font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--mut);white-space:pre-
 <body data-mode="off">
 <main id="home" class="off">
   <header>
-    <div><span class="title">Simon</span><span class="pill" id="link"><i></i><span>Connecting</span></span></div>
+    <div><span class="title" id="brand">&nbsp;</span><span class="pill" id="link"><i></i><span>Connecting</span></span></div>
     <button class="icon" id="openSettings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </header>
 
@@ -89,10 +89,10 @@ pre{font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--mut);white-space:pre-
   <div class="group"><div class="label">Fan</div><div class="seg" id="fan"></div></div>
   <div class="group"><div class="label">Vane</div><div class="seg" id="vane"></div></div>
 
-  <div class="group hidden" id="pairCard"><div class="label">Add to Apple Home</div>
+  <div class="group hidden" id="pairCard"><div class="label" id="pairTitle">Add to your home app</div>
     <div class="list"><div class="pair"><div class="qrbox"></div><div>
       <div class="code codeText">---</div>
-      <div class="hint">Home app → + → Add Accessory, then scan this code.</div></div></div></div>
+      <div class="hint" id="pairHint"></div></div></div></div>
   </div>
 </main>
 
@@ -100,24 +100,24 @@ pre{font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--mut);white-space:pre-
   <header><span class="title">Settings</span>
     <button class="icon" id="closeSettings" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
 
-  <div class="group"><div class="label">Apple Home</div><div class="list">
+  <div class="group"><div class="label" id="ecoTitle">Pairing</div><div class="list">
     <div class="pair"><div class="qrbox"></div><div>
       <div class="code codeText">---</div><div class="hint" id="pairedText"></div></div></div>
   </div></div>
 
   <div class="group"><div class="label">Device</div><div class="list" id="dev"></div></div>
 
-  <div class="group"><div class="label">Firmware update</div><div class="list">
+  <div class="group" id="otaGroup"><div class="label">Firmware update</div><div class="list">
     <div><input type="file" id="file" accept=".bin" aria-label="Firmware file"></div>
     <button class="act" id="upload">Install update</button>
   </div></div>
 
   <div class="group"><div class="label">Maintenance</div><div class="list">
     <button class="act" data-a="restart">Restart</button>
-    <button class="act" data-a="unpair">Remove from Apple Home</button>
+    <button class="act" data-a="unpair" id="unpairBtn">Remove from home app</button>
     <button class="act" data-a="wifi-reset">Forget Wi-Fi</button>
     <button class="act danger" data-a="factory-reset">Factory reset</button>
-  </div><div class="hint" style="margin:8px 4px 0">Updates and maintenance ask for the 8-digit setup code.</div></div>
+  </div><div class="hint" style="margin:8px 4px 0">Updates and maintenance ask for the pairing code shown above.</div></div>
 
   <div class="group"><div class="label">Diagnostics</div><div class="list"><div><pre id="log">No packets yet.</pre></div></div></div>
 </main></div>
@@ -158,8 +158,11 @@ function render(s,force){
   $("power").textContent=on?"Turn off":"Turn on";
   for(const[k,v]of[["mode",on?s.mode:""],["fan",s.fan],["vane",s.vane]])
     $(k).querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
-  const hk=s.homekit;document.querySelectorAll(".codeText").forEach(e=>e.textContent=hk.code);
-  $("pairedText").textContent=hk.paired?"Paired with Apple Home":"Not paired yet. Scan the code in the Home app.";
+  const hk=s.pairing,eco=hk.platform;document.querySelectorAll(".codeText").forEach(e=>e.textContent=hk.code);
+  $("brand").textContent=s.device.brand;document.title=s.device.brand;
+  $("pairTitle").textContent="Add to "+eco;$("ecoTitle").textContent=eco;$("pairHint").textContent=hk.hint;
+  $("unpairBtn").textContent="Remove from "+eco;$("otaGroup").classList.toggle("hidden",!s.device.ota);
+  $("pairedText").textContent=hk.paired?"Added to "+eco:"Not added yet. "+hk.hint;
   $("pairCard").classList.toggle("hidden",hk.paired);
   if(qrFor!=hk.payload&&window.QRCode){document.querySelectorAll(".qrbox").forEach(b=>{b.innerHTML='<div id="qr"></div>';
     new QRCode(b.firstChild,{text:hk.payload,width:208,height:208,correctLevel:QRCode.CorrectLevel.M})});qrFor=hk.payload}
@@ -177,7 +180,7 @@ $("closeSettings").onclick=()=>{sheet.classList.remove("open");clearInterval(log
 document.addEventListener("keydown",e=>{if(e.key=="Escape"&&sheet.classList.contains("open"))$("closeSettings").click()});
 async function pollLog(){try{const t=await(await fetch("/api/log")).text();$("log").textContent=t||"No packets yet."}catch(e){}}
 
-function askCode(){const c=prompt("Enter the 8-digit setup code");return c&&c.replace(/\D/g,"")}
+function askCode(){const c=prompt("Enter the pairing code");return c&&c.replace(/\D/g,"")}
 document.querySelectorAll("[data-a]").forEach(b=>b.onclick=async()=>{
   const code=askCode();if(!code)return;
   const r=await fetch("/api/system",{method:"POST",body:new URLSearchParams({action:b.dataset.a,code})});

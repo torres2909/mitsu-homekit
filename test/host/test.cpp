@@ -1,4 +1,4 @@
-#include "../../src/CN105.h"
+#include "../../src/common/CN105.h"
 #include <cassert>
 #include <cstdio>
 using namespace mitsu;

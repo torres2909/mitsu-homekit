@@ -8,15 +8,18 @@
 //   POST /update           firmware upload (multipart field "firmware", plus "code")
 //   POST /api/system       action=restart|unpair|wifi-reset|factory-reset, code=<setup code>
 //
-// Maintenance actions require the 8-digit HomeKit setup code, so only someone
-// who can see the device label/page can reflash or reset it.
+// Maintenance actions require the device's pairing code (platform::adminCode()).
+// Shared by both firmware variants; anything ecosystem-specific goes through Platform.h.
 #include "WebUI.h"
-#include <HomeSpan.h>
 #include <Update.h>
 #include <WebServer.h>
-#include <WiFi.h>
 #include "CN105.h"
 #include "Config.h"
+#include "Platform.h"
+
+#ifndef WEB_OTA
+#define WEB_OTA 1
+#endif
 
 extern mitsu::CN105 hp;
 
@@ -47,9 +50,10 @@ void logPacket(const char *dir, const uint8_t *p, size_t n) {
 
 static bool codeOk() {
   String c = server.arg("code");
-  c.replace("-", "");
-  c.trim();
-  return c == setupCode();
+  String digits;
+  for (char ch : c)
+    if (isDigit(ch)) digits += ch;
+  return digits.length() && digits == platform::adminCode();
 }
 
 static String jsonEscape(const String &s) {
@@ -63,25 +67,33 @@ static String jsonEscape(const String &s) {
 
 static void sendState() {
   const mitsu::State &s = hp.state();
-  char buf[900];
+  const platform::NetInfo net = platform::netInfo();
   char room[12];
   if (isnan(s.roomTemp)) strcpy(room, "null");
   else snprintf(room, sizeof(room), "%.1f", s.roomTemp);
+  String out;
+  out.reserve(1100);
+  char buf[400];
   snprintf(buf, sizeof(buf),
            "{\"connected\":%s,\"power\":%s,\"mode\":\"%s\",\"setpoint\":%.1f,\"room\":%s,"
-           "\"fan\":\"%s\",\"vane\":\"%s\",\"operating\":%s,\"compressor_hz\":%u,\"isee\":%s,"
-           "\"homekit\":{\"paired\":%s,\"code\":\"%.3s-%.2s-%.3s\",\"payload\":\"%s\"},"
-           "\"device\":{\"name\":\"%s\",\"ip\":\"%s\",\"ssid\":\"%s\",\"rssi\":%d,\"uptime\":%lu,"
-           "\"firmware\":\"%s\",\"heap\":%u,\"rx_packets\":%lu,\"rx_errors\":%lu}}",
+           "\"fan\":\"%s\",\"vane\":\"%s\",\"operating\":%s,\"compressor_hz\":%u,\"isee\":%s,",
            hp.connected() ? "true" : "false", s.power ? "true" : "false", mitsu::modeName(s.mode),
            s.setpoint, room, mitsu::fanName(s.fan), mitsu::vaneName(s.vane),
-           s.operating ? "true" : "false", s.compressorHz, s.iSee ? "true" : "false",
-           isPaired() ? "true" : "false", setupCode(), setupCode() + 3, setupCode() + 5, setupPayload(),
-           WiFi.getHostname(), WiFi.localIP().toString().c_str(), jsonEscape(WiFi.SSID()).c_str(),
-           WiFi.RSSI(), (unsigned long)(millis() / 1000), FW_VERSION, ESP.getFreeHeap(),
+           s.operating ? "true" : "false", s.compressorHz, s.iSee ? "true" : "false");
+  out += buf;
+  out += "\"pairing\":{\"platform\":\"" + jsonEscape(platform::ecosystem()) + "\",\"hint\":\"" +
+         jsonEscape(platform::pairingHint()) + "\",\"paired\":" + (platform::paired() ? "true" : "false") +
+         ",\"code\":\"" + jsonEscape(platform::pairingCode()) + "\",\"payload\":\"" +
+         jsonEscape(platform::pairingPayload()) + "\"},";
+  out += "\"device\":{\"brand\":\"" + jsonEscape(platform::brandName()) + "\",\"name\":\"" +
+         jsonEscape(net.hostname) + "\",\"ip\":\"" + net.ip + "\",\"ssid\":\"" + jsonEscape(net.ssid) + "\",";
+  snprintf(buf, sizeof(buf),
+           "\"rssi\":%d,\"uptime\":%lu,\"firmware\":\"%s\",\"ota\":%s,\"heap\":%u,\"rx_packets\":%lu,\"rx_errors\":%lu}}",
+           net.rssi, (unsigned long)(millis() / 1000), FW_VERSION, WEB_OTA ? "true" : "false", ESP.getFreeHeap(),
            (unsigned long)hp.rxPackets(), (unsigned long)hp.rxErrors());
+  out += buf;
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "application/json", buf);
+  server.send(200, "application/json", out);
 }
 
 static void handleSet() {
@@ -132,29 +144,23 @@ static void handleLog() {
 
 static void handleSystem() {
   if (!codeOk()) {
-    server.send(403, "application/json", "{\"error\":\"wrong setup code\"}");
+    server.send(403, "application/json", "{\"error\":\"wrong code\"}");
     return;
   }
   String a = server.arg("action");
-  const char *cmd = nullptr;
-  if (a == "restart") cmd = "R";
-  else if (a == "unpair") cmd = "U";        // remove all HomeKit pairings
-  else if (a == "wifi-reset") cmd = "X";    // forget Wi-Fi, reboot into setup AP
-  else if (a == "factory-reset") cmd = "F"; // erase everything HomeSpan stores
-  if (!cmd) {
+  if (a != "restart" && a != "unpair" && a != "wifi-reset" && a != "factory-reset") {
     server.send(400, "application/json", "{\"error\":\"unknown action\"}");
     return;
   }
   server.send(200, "application/json", "{\"ok\":true}");
   delay(300);
-  homeSpan.processSerialCommand(cmd);
-  if (a != "unpair") ESP.restart();
+  platform::systemAction(a);
 }
 
 // ---- firmware upload ----
 static void handleUpdateDone() {
   bool ok = updateAuthorized && !Update.hasError() && updateError.isEmpty();
-  if (!updateAuthorized) server.send(403, "text/plain", "wrong setup code\n");
+  if (!updateAuthorized) server.send(403, "text/plain", "wrong code\n");
   else if (!ok) server.send(500, "text/plain", "update failed: " + updateError + "\n");
   else server.send(200, "text/plain", "update ok, rebooting\n");
   if (ok) {
@@ -191,7 +197,9 @@ void begin() {
   server.on("/api/set", HTTP_POST, handleSet);
   server.on("/api/log", HTTP_GET, handleLog);
   server.on("/api/system", HTTP_POST, handleSystem);
+#if WEB_OTA
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
+#endif
   server.onNotFound([] { server.send(404, "text/plain", "not found\n"); });
   server.begin();
 }

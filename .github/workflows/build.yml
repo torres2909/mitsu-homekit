@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and run host tests
         run: |
-          g++ -std=c++17 -Wall -Itest/host -o cn105test test/host/test.cpp src/CN105.cpp
+          g++ -std=c++17 -Wall -Itest/host -o cn105test test/host/test.cpp src/common/CN105.cpp
           ./cn105test
 
   build:
@@ -33,14 +33,15 @@ jobs:
           key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
       - name: Install PlatformIO
         run: pip install platformio
-      - name: Build
+      - name: Build Simon (Apple Home) and Kenny's Home (Google Home)
         run: pio run
       - uses: actions/upload-artifact@v4
         with:
-          name: simon-firmware
+          name: firmware
           path: |
             web/simon-factory.bin
             web/simon-ota.bin
+            web/kennys-home-factory.bin
             web/manifest.json
             web/index.html
 
@@ -54,10 +55,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: simon-firmware
+          name: firmware
       - uses: softprops/action-gh-release@v2
         with:
           files: |
             simon-factory.bin
             simon-ota.bin
+            kennys-home-factory.bin
           generate_release_notes: true

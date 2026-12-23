@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Kenny's Home Setup Guide</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+@page{size:A4;margin:14mm 14mm 14mm 14mm}
+*{box-sizing:border-box}
+body{margin:0;font:10pt/1.45 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#1d1d1f}
+h1{font-size:22pt;margin:0;letter-spacing:-.02em}
+.sub{color:#6e6e73;margin:2px 0 14px;font-size:10.5pt}
+h2{font-size:12.5pt;margin:16px 0 6px;display:flex;align-items:center;gap:8px;break-after:avoid}
+h2 .n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#1a73e8;color:#fff;font-size:9.5pt}
+ol,ul{margin:4px 0 0;padding-left:18px}li{margin:2px 0}
+.box{border:1px solid #e3e3e8;border-radius:10px;padding:10px 12px;break-inside:avoid}
+.warn{background:#fff4e5;border-color:#ffd8a8}
+.note{background:#eef4ff;border-color:#cfe0ff}
+table{border-collapse:collapse;width:100%;font-size:9.5pt}
+th,td{border:1px solid #e3e3e8;padding:4px 8px;text-align:left}th{background:#f5f5f7}
+code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:9pt;background:#f5f5f7;padding:1px 4px;border-radius:4px}
+.pair{display:flex;gap:16px;align-items:center}
+#qr{padding:6px;border:1px solid #e3e3e8;border-radius:8px;line-height:0}
+.code{font-size:20pt;font-weight:700;letter-spacing:.04em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.page-break{break-before:page}
+.foot{margin-top:14px;color:#86868b;font-size:8.5pt}
+</style></head><body>
+
+<h1>Kenny's Home: Setup Guide</h1>
+<div class="sub">Google Home control for Mitsubishi Electric aircons · M5Stack NanoC6 on the CN105 port · firmware 1.1.0</div>
+
+<div class="grid">
+  <div class="box"><b>You need</b>
+    <ul>
+      <li>M5Stack NanoC6 (one per aircon) + USB-C <b>data</b> cable</li>
+      <li>CN105 cable (JST PAP-05V-S plug) – see wiring on page 2</li>
+      <li>Google Home <b>hub with Matter</b>: Nest Hub, Nest Mini, Nest Audio, Nest Wifi Pro, Chromecast with Google TV or Google TV Streamer</li>
+      <li>Google Home app, Bluetooth on, <b>2.4 GHz</b> Wi-Fi</li>
+      <li>A computer with Chrome or Edge</li>
+    </ul></div>
+  <div class="box"><b>Firmware file</b>
+    <p style="margin:4px 0"><code>kennys-home-factory.bin</code></p>
+    <ul>
+      <li>GitHub repo <span class="mono">torres2909/mitsu-homekit</span> → folder <code>web/</code></li>
+      <li>or Actions tab → latest run → <b>firmware</b> artifact</li>
+    </ul></div>
+</div>
+
+<h2><span class="n">1</span>One-time: register in Google Home Developer Console</h2>
+<div class="box note">Google only accepts DIY (uncertified) Matter devices after this free step. Do it once; it covers all your devices.
+<ol>
+  <li>Go to <b>console.home.google.com</b> using the <b>same Google account</b> as your Google Home app.</li>
+  <li>Create a project → <b>Add Matter integration</b>.</li>
+  <li>Product name <b>Kenny's Home</b> · Vendor ID <b>Test VID 0xFFF1</b> · Product ID <b>0x8000</b> → Save.</li>
+</ol></div>
+
+<h2><span class="n">2</span>Flash each NanoC6 (at your computer)</h2>
+<ol>
+  <li>Hold the NanoC6 button while plugging it into USB.</li>
+  <li>Open <b>espressif.github.io/esptool-js</b> → <b>Connect</b> → pick “USB JTAG/serial debug unit”.</li>
+  <li>Click <b>Erase Flash</b> and wait.</li>
+  <li>Address <code>0x0</code>, file <code>kennys-home-factory.bin</code> → <b>Program</b>.</li>
+  <li>Unplug and replug. <b>LED blinks blue</b> = ready to be added.</li>
+</ol>
+
+<h2><span class="n">3</span>Add to Google Home (one device at a time)</h2>
+<div class="pair">
+  <div id="qr"></div>
+  <div>
+    <div style="color:#6e6e73;font-size:9pt">Pairing code (same for every device)</div>
+    <div class="code">3497-011-2332</div>
+    <ol style="margin-top:6px">
+      <li>Google Home app → <b>+</b> → <b>Device</b> → <b>New device</b> → choose home.</li>
+      <li><b>Matter-enabled device</b> → scan this QR (or enter the code).</li>
+      <li>Accept the <b>uncertified device</b> notice.</li>
+      <li>Choose room and your <b>2.4 GHz</b> Wi-Fi. LED turns off = done.</li>
+      <li>Rename it (e.g. “Bedroom AC”) and rename the 3 switches: <b>Dry Mode</b>, <b>Fan Only</b>, <b>Swing</b>.</li>
+    </ol>
+  </div>
+</div>
+<div class="box warn" style="margin-top:10px">All devices share the same code. Keep <b>only the device you are adding</b> powered and un-added, then move to the next one. Label each chip with its room.</div>
+
+<div class="page-break"></div>
+
+<h2><span class="n">4</span>Make the CN105 cable</h2>
+<table>
+  <tr><th>CN105 pin</th><th>Signal</th><th>NanoC6 Grove wire</th></tr>
+  <tr><td>1</td><td>12V</td><td><b>Leave empty – never connect</b></td></tr>
+  <tr><td>2</td><td>GND</td><td>Black</td></tr>
+  <tr><td>3</td><td>5V</td><td>Red</td></tr>
+  <tr><td>4</td><td>TX</td><td>Yellow (GPIO2)</td></tr>
+  <tr><td>5</td><td>RX</td><td>White (GPIO1)</td></tr>
+</table>
+<p style="margin:6px 0 0;color:#6e6e73">Recommended: a 3.3 V ⇄ 5 V level shifter on the yellow and white wires. Pin 1 is usually marked with a small triangle.</p>
+
+<h2><span class="n">5</span>Install in the aircon</h2>
+<div class="box warn"><ol>
+  <li><b>Switch the aircon OFF at the breaker.</b></li>
+  <li>Unplug the NanoC6 from USB (never use USB and CN105 together).</li>
+  <li>Open the indoor unit's front cover, plug the cable into <b>CN105</b> on the control board.</li>
+  <li>Tuck the NanoC6 away from the fan and coil, close the cover, breaker back ON.</li>
+</ol></div>
+
+<h2><span class="n">6</span>Check it works</h2>
+<ul>
+  <li>Web page: <code>http://kennyshome-xxxx.local</code> (or the IP from your router). Green dot = talking to the aircon.</li>
+  <li>Change something with the IR remote – Google Home updates within a few seconds.</li>
+</ul>
+
+<h2>What you get in Google Home</h2>
+<table>
+  <tr><th>Control</th><th>Does</th></tr>
+  <tr><td>Thermostat</td><td>Off / Heat / Cool / Heat·Cool, target temperature, room temperature</td></tr>
+  <tr><td>Fan</td><td>Speed and Auto. Turning the fan off turns the aircon off</td></tr>
+  <tr><td>Dry Mode · Fan Only · Swing</td><td>Switches for dry mode, fan-only mode and vane swing</td></tr>
+</table>
+
+<h2>Reset & troubleshooting</h2>
+<table>
+  <tr><th>Problem</th><th>Fix</th></tr>
+  <tr><td>Start over / move to another home</td><td>Hold the button <b>10 s</b> (LED red) → forgets Google Home & Wi-Fi, blinks blue again</td></tr>
+  <tr><td>“Device isn't certified” / can't add</td><td>Check step 1 was done with the same Google account, VID 0xFFF1, PID 0x8000</td></tr>
+  <tr><td>Device not found</td><td>Bluetooth on, phone near the chip, only one un-added chip powered, hold-10 s reset and retry</td></tr>
+  <tr><td>Web page: “Not connected”</td><td>Breaker off, swap yellow and white wires. Still failing: send the packet log (⚙️ → Diagnostics)</td></tr>
+  <tr><td>Updating firmware</td><td>USB only: repeat step 2 but <b>skip Erase Flash</b>, so it stays added to Google Home</td></tr>
+</table>
+
+<div class="foot">Unofficial DIY project using the reverse-engineered CN105 protocol and Matter test certificates. For personal use; use at your own risk.</div>
+
+<script>
+new QRCode(document.getElementById("qr"),{text:"MT:Y.K9042C00KA0648G00",width:150,height:150,correctLevel:QRCode.CorrectLevel.M});
+</script>
+</body></html>
